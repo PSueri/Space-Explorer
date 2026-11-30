@@ -34,3 +34,5 @@ class Settings(BaseSettings):
     embedding_context_size: int = Field(default=512, ge=128, le=8192)
 
     rag_diagnostics_enabled: bool = False
+    rag_max_output_tokens: int = Field(default=256, ge=64, le=1024)
+    rag_temperature: float = Field(default=0.0, ge=0.0, le=2.0)

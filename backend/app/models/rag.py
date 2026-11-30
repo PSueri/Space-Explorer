@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.app.models.retrieval import IndexManifest, SearchResult
 
@@ -10,6 +10,9 @@ AbstentionReason = Literal[
     "model_abstained",
     "missing_citations",
     "unknown_citations",
+    "invalid_structured_output",
+    "quote_not_in_passage",
+    "generation_truncated",
 ]
 
 
@@ -27,7 +30,9 @@ class GenerationConfiguration(BaseModel):
     max_output_tokens: int
     think: bool = False
     temperature: float | None = None
-    temperature_source: Literal["provider_default"] = "provider_default"
+    temperature_source: Literal["provider_default", "explicit"] = "provider_default"
+    response_format: Literal["text", "json_schema"] = "text"
+    prompt_version: str | None = None
 
 
 class GenerationDiagnostics(BaseModel):
@@ -47,6 +52,7 @@ class RagDiagnostics(BaseModel):
     retrieval: RetrievalDiagnostics
     generation: GenerationDiagnostics
     abstention_reason: AbstentionReason | None = None
+    validation_errors: list[str] = Field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -56,6 +62,7 @@ class Citation:
     title: str
     url: str
     excerpt: str
+    quote: str | None = None
 
 
 @dataclass(frozen=True)

@@ -13,6 +13,7 @@ from backend.app.core.exceptions import (
 from backend.app.core.settings import Settings
 from backend.app.integrations.ollama import OllamaClient
 from backend.app.models.conversation import ConversationTurn
+from backend.app.models.grounding import ModelGroundedAnswer
 
 
 async def generate_with_transport(
@@ -122,3 +123,53 @@ def test_adapter_preserves_conversation_order() -> None:
             history=history,
         )
     )
+
+
+def test_adapter_sends_structured_output_options() -> None:
+    schema = ModelGroundedAnswer.model_json_schema()
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(request.content)
+
+        assert body["format"] == schema
+        assert body["options"]["temperature"] == 0.0
+        assert body["options"]["num_predict"] == 256
+
+        return httpx2.Response(
+            200,
+            json={
+                "message": {
+                    "role": "assistant",
+                    "content": json.dumps(
+                        {
+                            "status": "insufficient_evidence",
+                            "answer": "",
+                            "evidence": [],
+                        }
+                    ),
+                },
+                "done": True,
+                "done_reason": "stop",
+            },
+        )
+
+    async def run():
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(handler),
+            base_url="http://localhost:11434",
+        ) as http_client:
+            adapter = OllamaClient(
+                http_client,
+                Settings(_env_file=None, llm_max_output_tokens=128),
+            )
+
+            return await adapter.generate_with_details(
+                "System prompt",
+                "Example question",
+                response_schema=schema,
+                temperature=0.0,
+                max_output_tokens=256,
+            )
+
+    result = asyncio.run(run())
+    assert result.done_reason == "stop"

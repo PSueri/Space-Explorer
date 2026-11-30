@@ -20,6 +20,7 @@ class CitationResponse(BaseModel):
     title: str
     url: HttpUrl
     excerpt: str
+    quote: str | None = None
 
 
 class AskSourcesResponse(BaseModel):

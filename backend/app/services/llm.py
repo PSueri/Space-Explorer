@@ -18,4 +18,8 @@ class LLMClient(Protocol):
         system_prompt: str,
         user_message: str,
         history: Sequence[ConversationTurn] = (),
+        *,
+        response_schema: dict | None = None,
+        temperature: float | None = None,
+        max_output_tokens: int | None = None,
     ) -> GenerationResult: ...

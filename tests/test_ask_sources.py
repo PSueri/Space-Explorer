@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime
 
 import pytest
@@ -21,6 +22,28 @@ from backend.app.models.retrieval import (
 )
 from backend.app.models.source import SourceDefinition
 from backend.app.services.rag import RagService
+
+
+def model_answer(
+    answer="The probe landed on Example Moon.",
+    evidence=None,
+    status="answered",
+) -> str:
+    if evidence is None:
+        evidence = [
+            {
+                "passage_number": 1,
+                "quote": "The fictional probe landed on Example Moon.",
+            }
+        ]
+
+    return json.dumps(
+        {
+            "status": status,
+            "answer": answer,
+            "evidence": evidence,
+        }
+    )
 
 
 def make_result(
@@ -82,11 +105,12 @@ class FakeRetriever:
 
 class FakeLLM:
     def __init__(self) -> None:
-        self.response = "The probe landed on Example Moon [1]."
+        self.response = model_answer()
         self.done_reason = "stop"
         self.error = None
         self.calls = 0
         self.last_input = ""
+        self.last_options = {}
 
     async def generate(
         self,
@@ -106,9 +130,11 @@ class FakeLLM:
         system_prompt: str,
         user_message: str,
         history=(),
+        **options,
     ) -> GenerationResult:
         self.calls += 1
         self.last_input = user_message
+        self.last_options = options
 
         if self.error is not None:
             raise self.error
@@ -179,10 +205,41 @@ def test_diagnostics_keep_uncited_retrieval_and_index_metadata(rag_context) -> N
 @pytest.mark.parametrize(
     ("answer", "reason"),
     [
-        ("An answer without citations.", "missing_citations"),
-        ("An answer with an unknown citation [99].", "unknown_citations"),
-        ("An answer with both citations [1] [99].", "unknown_citations"),
-        ("INSUFFICIENT_EVIDENCE", "model_abstained"),
+        ("Not valid JSON.", "invalid_structured_output"),
+        (
+            model_answer(evidence=[]),
+            "invalid_structured_output",
+        ),
+        (
+            model_answer(
+                evidence=[
+                    {
+                        "passage_number": 99,
+                        "quote": "The fictional probe landed on Example Moon.",
+                    }
+                ]
+            ),
+            "unknown_citations",
+        ),
+        (
+            model_answer(
+                evidence=[
+                    {
+                        "passage_number": 1,
+                        "quote": "The fictional probe landed on Mars.",
+                    }
+                ]
+            ),
+            "quote_not_in_passage",
+        ),
+        (
+            model_answer(
+                answer="",
+                evidence=[],
+                status="insufficient_evidence",
+            ),
+            "model_abstained",
+        ),
     ],
 )
 def test_abstention_records_reason_and_original_answer(
@@ -223,13 +280,19 @@ def test_empty_retrieval_skips_generation(rag_context) -> None:
 
 
 @pytest.mark.parametrize(
-    ("done_reason", "expected"),
-    [("length", True), ("stop", False), (None, None), ("other", None)],
+    ("done_reason", "truncated", "expected_status"),
+    [
+        ("length", True, "insufficient_evidence"),
+        ("stop", False, "answered"),
+        (None, None, "answered"),
+        ("other", None, "answered"),
+    ],
 )
-def test_generation_finish_reason_is_recorded_without_changing_decision(
+def test_generation_finish_reason_controls_truncated_output(
     rag_context,
     done_reason,
-    expected,
+    truncated,
+    expected_status,
 ) -> None:
     client, _, llm, _ = rag_context
     llm.done_reason = done_reason
@@ -239,9 +302,11 @@ def test_generation_finish_reason_is_recorded_without_changing_decision(
         json={"question": "Where did the fictional probe land?"},
     ).json()
 
-    assert body["status"] == "answered"
-    assert body["diagnostics"]["generation"].get("output_truncated") is expected
-    assert body["diagnostics"]["generation"]["eval_count"] == 20
+    assert body["status"] == expected_status
+    assert body["diagnostics"]["generation"].get("output_truncated") is truncated
+
+    if done_reason == "length":
+        assert body["diagnostics"]["abstention_reason"] == "generation_truncated"
 
 
 def test_disabled_diagnostics_preserve_public_response(rag_context) -> None:
@@ -310,3 +375,24 @@ def test_missing_index_is_reported_without_contacting_ollama(tmp_path) -> None:
 
     with pytest.raises(RetrievalUnavailableError):
         retriever.search("Example question")
+
+
+def test_answer_contains_verified_quote_and_structured_request(rag_context) -> None:
+    client, _, llm, settings = rag_context
+
+    body = client.post(
+        "/ask-sources",
+        json={"question": "Where did the fictional probe land?"},
+    ).json()
+
+    assert body["status"] == "answered"
+    assert body["citations"][0]["quote"] == (
+        "The fictional probe landed on Example Moon."
+    )
+    assert llm.last_options["max_output_tokens"] == settings.rag_max_output_tokens
+    assert llm.last_options["temperature"] == settings.rag_temperature
+    assert set(llm.last_options["response_schema"]["required"]) == {
+        "status",
+        "answer",
+        "evidence",
+    }

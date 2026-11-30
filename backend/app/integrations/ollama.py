@@ -64,6 +64,10 @@ class OllamaClient:
         system_prompt: str,
         user_message: str,
         history: Sequence[ConversationTurn] = (),
+        *,
+        response_schema: dict | None = None,
+        temperature: float | None = None,
+        max_output_tokens: int | None = None,
     ) -> GenerationResult:
         messages = [{"role": "system", "content": system_prompt}]
 
@@ -77,16 +81,28 @@ class OllamaClient:
 
         messages.append({"role": "user", "content": user_message})
 
+        options = {
+            "num_ctx": self._settings.llm_context_size,
+            "num_predict": (
+                self._settings.llm_max_output_tokens
+                if max_output_tokens is None
+                else max_output_tokens
+            ),
+        }
+
+        if temperature is not None:
+            options["temperature"] = temperature
+
         request_body = {
             "model": self._settings.llm_model,
             "messages": messages,
             "stream": False,
             "think": False,
-            "options": {
-                "num_ctx": self._settings.llm_context_size,
-                "num_predict": self._settings.llm_max_output_tokens,
-            },
+            "options": options,
         }
+
+        if response_schema is not None:
+            request_body["format"] = response_schema
 
         try:
             async with asyncio.timeout(self._settings.llm_timeout_seconds):
