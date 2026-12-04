@@ -5,5 +5,12 @@
     "publisher": "NASA Science",
     "url": "https://science.nasa.gov/mission/cassini/about-the-mission/",
     "usage_guidelines_url": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
+  },
+  {
+    "source_id": "voyager-1",
+    "title": "Voyager 1",
+    "publisher": "NASA Science",
+    "url": "https://science.nasa.gov/mission/voyager/voyager-1/",
+    "usage_guidelines_url": "https://www.nasa.gov/nasa-brand-center/images-and-media/"
   }
 ]
