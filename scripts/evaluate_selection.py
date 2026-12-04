@@ -53,10 +53,7 @@ def load_cases(report: dict, selected_ids: list[str] | None) -> list:
     if selected - known:
         raise ValueError(f"Unknown case identifiers: {sorted(selected - known)}")
 
-    recorded_results = {
-        result["case_id"]: result
-        for result in report["results"]
-    }
+    recorded_results = {result["case_id"]: result for result in report["results"]}
     cases = []
 
     for case in dataset.cases:
