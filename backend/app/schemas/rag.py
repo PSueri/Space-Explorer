@@ -28,3 +28,4 @@ class AskSourcesResponse(BaseModel):
     answer: str
     citations: list[CitationResponse]
     diagnostics: RagDiagnostics | None = None
+    answer_mode: Literal["extractive"] | None = None

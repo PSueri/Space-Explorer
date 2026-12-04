@@ -23,32 +23,26 @@ from backend.app.models.retrieval import (
 from backend.app.models.source import SourceDefinition
 from backend.app.services.rag import RagService
 
+SOURCE_TEXT = "Example mission.\n\nThe fictional probe landed on Example Moon."
 
-def model_answer(
-    answer="The probe landed on Example Moon.",
-    evidence=None,
+
+def model_selection(
     status="answered",
+    evidence_id="P1-E2",
+    **extra,
 ) -> str:
-    if evidence is None:
-        evidence = [
-            {
-                "passage_number": 1,
-                "quote": "The fictional probe landed on Example Moon.",
-            }
-        ]
-
     return json.dumps(
         {
             "status": status,
-            "answer": answer,
-            "evidence": evidence,
+            "evidence_id": evidence_id,
+            **extra,
         }
     )
 
 
 def make_result(
     chunk_id: str = "example-chunk",
-    text: str = "The fictional probe landed on Example Moon.",
+    text: str = SOURCE_TEXT,
 ) -> SearchResult:
     return SearchResult(
         score=0.8,
@@ -105,25 +99,12 @@ class FakeRetriever:
 
 class FakeLLM:
     def __init__(self) -> None:
-        self.response = model_answer()
+        self.response = model_selection()
         self.done_reason = "stop"
         self.error = None
         self.calls = 0
         self.last_input = ""
         self.last_options = {}
-
-    async def generate(
-        self,
-        system_prompt: str,
-        user_message: str,
-        history=(),
-    ) -> str:
-        result = await self.generate_with_details(
-            system_prompt,
-            user_message,
-            history,
-        )
-        return result.answer.strip()
 
     async def generate_with_details(
         self,
@@ -147,6 +128,19 @@ class FakeLLM:
             eval_count=20,
         )
 
+    async def generate(
+        self,
+        system_prompt: str,
+        user_message: str,
+        history=(),
+    ) -> str:
+        result = await self.generate_with_details(
+            system_prompt,
+            user_message,
+            history,
+        )
+        return result.answer.strip()
+
 
 @pytest.fixture
 def rag_context():
@@ -157,6 +151,8 @@ def rag_context():
         name="Space Explorer Test",
         debug=False,
         rag_diagnostics_enabled=True,
+        rag_max_output_tokens=64,
+        rag_temperature=0.0,
     )
     service = RagService(llm, retriever, settings)
     application = create_app(settings)
@@ -166,117 +162,86 @@ def rag_context():
         yield client, retriever, llm, settings
 
 
-def test_answer_includes_retrieved_citation(rag_context) -> None:
-    client, _, llm, _ = rag_context
-    response = client.post(
+def ask(client):
+    return client.post(
         "/ask-sources",
         json={"question": "Where did the fictional probe land?"},
     )
+
+
+def test_answer_is_built_from_the_original_extract(rag_context) -> None:
+    client, _, llm, _ = rag_context
+    response = ask(client)
 
     assert response.status_code == 200
     body = response.json()
+
     assert body["status"] == "answered"
-    assert body["citations"][0]["number"] == 1
-    assert body["citations"][0]["chunk_id"] == "example-chunk"
-    assert body["citations"][0]["excerpt"] == make_result().record.chunk.text
-    assert make_result().record.chunk.text in llm.last_input
-
-
-def test_diagnostics_keep_uncited_retrieval_and_index_metadata(rag_context) -> None:
-    client, _, _, _ = rag_context
-    body = client.post(
-        "/ask-sources",
-        json={"question": "Where did the fictional probe land?"},
-    ).json()
-
-    assert len(body["citations"]) == 1
-    trace = body["diagnostics"]
-    assert len(trace["retrieval"]["results"]) == 2
-    assert trace["retrieval"]["results"][1]["record"]["chunk"]["chunk_id"] == (
-        "unused-chunk"
+    assert body["answer_mode"] == "extractive"
+    assert body["answer"] == ("The fictional probe landed on Example Moon. [1]")
+    assert body["citations"][0]["quote"] == (
+        "The fictional probe landed on Example Moon."
     )
-    manifest = trace["retrieval"]["index_manifest"]
-    assert manifest["collection_name"] == "test_collection"
-    assert manifest["embedding_digest"] == "test-digest"
-    assert trace["configuration"]["requested_model"] == "qwen3:0.6b"
-    assert trace["generation"]["reported_model"] == "fake-model"
+    assert body["citations"][0]["chunk_id"] == "example-chunk"
+    assert "Example Moon" not in llm.response
+
+
+def test_diagnostics_keep_passages_units_and_index(rag_context) -> None:
+    client, _, _, _ = rag_context
+    body = ask(client).json()
+    trace = body["diagnostics"]
+
+    assert len(trace["retrieval"]["results"]) == 2
+    assert len(trace["retrieval"]["evidence_units"]) == 3
+    assert trace["retrieval"]["index_manifest"]["collection_name"] == (
+        "test_collection"
+    )
+    assert trace["configuration"]["prompt_version"] == "rag-extractive-v1"
+
+    unit = trace["retrieval"]["evidence_units"][1]
+    assert unit["evidence_id"] == "P1-E2"
+    assert SOURCE_TEXT[unit["start"] : unit["end"]] == unit["text"]
 
 
 @pytest.mark.parametrize(
-    ("answer", "reason"),
+    ("raw_answer", "reason"),
     [
-        ("Not valid JSON.", "invalid_structured_output"),
+        ("Not JSON.", "invalid_structured_output"),
         (
-            model_answer(evidence=[]),
+            model_selection(evidence_id="P99-E1"),
+            "unknown_evidence_id",
+        ),
+        (
+            model_selection(evidence_id=None),
             "invalid_structured_output",
         ),
         (
-            model_answer(
-                evidence=[
-                    {
-                        "passage_number": 99,
-                        "quote": "The fictional probe landed on Example Moon.",
-                    }
-                ]
-            ),
-            "unknown_citations",
-        ),
-        (
-            model_answer(
-                evidence=[
-                    {
-                        "passage_number": 1,
-                        "quote": "The fictional probe landed on Mars.",
-                    }
-                ]
-            ),
-            "quote_not_in_passage",
-        ),
-        (
-            model_answer(
-                answer="",
-                evidence=[],
+            model_selection(
                 status="insufficient_evidence",
+                evidence_id=None,
             ),
             "model_abstained",
         ),
+        (
+            model_selection(answer="The probe landed on Mars."),
+            "invalid_structured_output",
+        ),
     ],
 )
-def test_abstention_records_reason_and_original_answer(
+def test_invalid_selection_is_rejected(
     rag_context,
-    answer: str,
+    raw_answer: str,
     reason: str,
 ) -> None:
     client, _, llm, _ = rag_context
-    llm.response = f"  {answer}\n"
+    llm.response = raw_answer
 
-    response = client.post(
-        "/ask-sources",
-        json={"question": "Where did the fictional probe land?"},
-    )
+    body = ask(client).json()
 
-    assert response.status_code == 200
-    body = response.json()
     assert body["status"] == "insufficient_evidence"
     assert body["citations"] == []
     assert body["diagnostics"]["abstention_reason"] == reason
-    assert body["diagnostics"]["generation"]["raw_answer"] == llm.response
-
-
-def test_empty_retrieval_skips_generation(rag_context) -> None:
-    client, retriever, llm, _ = rag_context
-    retriever.results = []
-
-    body = client.post(
-        "/ask-sources",
-        json={"question": "Where did the fictional probe land?"},
-    ).json()
-
-    assert body["status"] == "insufficient_evidence"
-    assert llm.calls == 0
-    assert body["diagnostics"]["abstention_reason"] == "no_retrieval_results"
-    assert body["diagnostics"]["generation"]["attempted"] is False
-    assert body["diagnostics"]["generation"].get("raw_answer") is None
+    assert body["diagnostics"]["generation"]["raw_answer"] == raw_answer
 
 
 @pytest.mark.parametrize(
@@ -288,7 +253,7 @@ def test_empty_retrieval_skips_generation(rag_context) -> None:
         ("other", None, "answered"),
     ],
 )
-def test_generation_finish_reason_controls_truncated_output(
+def test_generation_finish_reason(
     rag_context,
     done_reason,
     truncated,
@@ -297,10 +262,7 @@ def test_generation_finish_reason_controls_truncated_output(
     client, _, llm, _ = rag_context
     llm.done_reason = done_reason
 
-    body = client.post(
-        "/ask-sources",
-        json={"question": "Where did the fictional probe land?"},
-    ).json()
+    body = ask(client).json()
 
     assert body["status"] == expected_status
     assert body["diagnostics"]["generation"].get("output_truncated") is truncated
@@ -309,40 +271,60 @@ def test_generation_finish_reason_controls_truncated_output(
         assert body["diagnostics"]["abstention_reason"] == "generation_truncated"
 
 
-def test_disabled_diagnostics_preserve_public_response(rag_context) -> None:
+def test_empty_retrieval_skips_generation(rag_context) -> None:
+    client, retriever, llm, _ = rag_context
+    retriever.results = []
+
+    body = ask(client).json()
+
+    assert body["status"] == "insufficient_evidence"
+    assert body["diagnostics"]["abstention_reason"] == "no_retrieval_results"
+    assert llm.calls == 0
+
+
+def test_blank_passages_skip_generation(rag_context) -> None:
+    client, retriever, llm, _ = rag_context
+    retriever.results = [make_result(text=" \n\n ")]
+
+    body = ask(client).json()
+
+    assert body["diagnostics"]["abstention_reason"] == "no_evidence_units"
+    assert llm.calls == 0
+
+
+def test_request_uses_a_closed_selection_schema(rag_context) -> None:
+    client, _, llm, _ = rag_context
+    ask(client)
+
+    schema = llm.last_options["response_schema"]
+    allowed = schema["properties"]["evidence_id"]["anyOf"][0]["enum"]
+
+    assert allowed == ["P1-E1", "P1-E2", "P2-E1"]
+    assert llm.last_options["max_output_tokens"] == 64
+
+
+def test_disabled_diagnostics_preserve_the_answer(rag_context) -> None:
     client, _, _, settings = rag_context
+    enabled = ask(client).json()
+
     settings.rag_diagnostics_enabled = False
-
-    body = client.post(
-        "/ask-sources",
-        json={"question": "Where did the fictional probe land?"},
-    ).json()
-
-    assert set(body) == {"status", "answer", "citations"}
-
-
-def test_diagnostics_do_not_change_answer_or_citations(rag_context) -> None:
-    client, _, _, settings = rag_context
-    request = {"question": "Where did the fictional probe land?"}
-
-    enabled = client.post("/ask-sources", json=request).json()
-    settings.rag_diagnostics_enabled = False
-    disabled = client.post("/ask-sources", json=request).json()
+    disabled = ask(client).json()
 
     enabled.pop("diagnostics")
     assert enabled == disabled
+    assert set(disabled) == {
+        "status",
+        "answer",
+        "citations",
+        "answer_mode",
+    }
 
 
 def test_retrieval_failure_returns_503(rag_context) -> None:
     client, retriever, llm, _ = rag_context
     retriever.error = RetrievalUnavailableError()
 
-    response = client.post(
-        "/ask-sources",
-        json={"question": "Where did the fictional probe land?"},
-    )
-
-    assert response.status_code == 503
+    assert ask(client).status_code == 503
     assert llm.calls == 0
 
 
@@ -350,12 +332,7 @@ def test_generation_timeout_returns_504(rag_context) -> None:
     client, _, llm, _ = rag_context
     llm.error = LLMTimeoutError()
 
-    response = client.post(
-        "/ask-sources",
-        json={"question": "Where did the fictional probe land?"},
-    )
-
-    assert response.status_code == 504
+    assert ask(client).status_code == 504
 
 
 def test_empty_question_is_rejected(rag_context) -> None:
@@ -375,24 +352,3 @@ def test_missing_index_is_reported_without_contacting_ollama(tmp_path) -> None:
 
     with pytest.raises(RetrievalUnavailableError):
         retriever.search("Example question")
-
-
-def test_answer_contains_verified_quote_and_structured_request(rag_context) -> None:
-    client, _, llm, settings = rag_context
-
-    body = client.post(
-        "/ask-sources",
-        json={"question": "Where did the fictional probe land?"},
-    ).json()
-
-    assert body["status"] == "answered"
-    assert body["citations"][0]["quote"] == (
-        "The fictional probe landed on Example Moon."
-    )
-    assert llm.last_options["max_output_tokens"] == settings.rag_max_output_tokens
-    assert llm.last_options["temperature"] == settings.rag_temperature
-    assert set(llm.last_options["response_schema"]["required"]) == {
-        "status",
-        "answer",
-        "evidence",
-    }

@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from backend.app.models.grounding import EvidenceUnit
 from backend.app.models.retrieval import IndexManifest, SearchResult
 
 AbstentionReason = Literal[
@@ -13,6 +14,8 @@ AbstentionReason = Literal[
     "invalid_structured_output",
     "quote_not_in_passage",
     "generation_truncated",
+    "no_evidence_units",
+    "unknown_evidence_id",
 ]
 
 
@@ -21,6 +24,7 @@ class RetrievalDiagnostics(BaseModel):
     requested_limit: int
     results: list[SearchResult]
     index_manifest: IndexManifest | None = None
+    evidence_units: list[EvidenceUnit] = Field(default_factory=list)
 
 
 class GenerationConfiguration(BaseModel):
@@ -71,3 +75,4 @@ class GroundedAnswer:
     answer: str
     citations: tuple[Citation, ...]
     diagnostics: RagDiagnostics | None = None
+    answer_mode: Literal["extractive"] | None = None

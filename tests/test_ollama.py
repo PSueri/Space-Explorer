@@ -13,7 +13,7 @@ from backend.app.core.exceptions import (
 from backend.app.core.settings import Settings
 from backend.app.integrations.ollama import OllamaClient
 from backend.app.models.conversation import ConversationTurn
-from backend.app.models.grounding import ModelGroundedAnswer
+from backend.app.models.grounding import ExtractiveSelection
 
 
 async def generate_with_transport(
@@ -126,7 +126,7 @@ def test_adapter_preserves_conversation_order() -> None:
 
 
 def test_adapter_sends_structured_output_options() -> None:
-    schema = ModelGroundedAnswer.model_json_schema()
+    schema = ExtractiveSelection.model_json_schema()
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         body = json.loads(request.content)
@@ -143,8 +143,7 @@ def test_adapter_sends_structured_output_options() -> None:
                     "content": json.dumps(
                         {
                             "status": "insufficient_evidence",
-                            "answer": "",
-                            "evidence": [],
+                            "evidence_id": None,
                         }
                     ),
                 },

@@ -1,36 +1,33 @@
+from dataclasses import dataclass
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-class ModelEvidence(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+@dataclass(frozen=True)
+class EvidenceUnit:
+    evidence_id: str
+    passage_number: int
+    text: str
+    start: int
+    end: int
 
-    passage_number: int = Field(ge=1, strict=True)
-    quote: str = Field(min_length=1, max_length=500)
 
-
-class ModelGroundedAnswer(BaseModel):
+class ExtractiveSelection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Literal["answered", "insufficient_evidence"]
-    answer: str = Field(max_length=1000)
-    evidence: list[ModelEvidence] = Field(max_length=2)
+    evidence_id: str | None = Field(
+        max_length=32,
+        pattern=r"^P[1-9]\d*-E[1-9]\d*$",
+    )
 
     @model_validator(mode="after")
     def validate_consistency(self) -> Self:
-        if self.status == "insufficient_evidence":
-            if self.answer.strip() or self.evidence:
-                raise ValueError("Abstention requires an empty answer and no evidence.")
-        elif not self.answer.strip() or not self.evidence:
-            raise ValueError("An answer requires non-empty text and evidence.")
+        if self.status == "answered" and self.evidence_id is None:
+            raise ValueError("An answered selection requires an evidence identifier.")
 
-        numbers = [item.passage_number for item in self.evidence]
-
-        if len(numbers) != len(set(numbers)):
-            raise ValueError("Use one evidence entry per passage.")
-
-        if any(not item.quote.strip() for item in self.evidence):
-            raise ValueError("Evidence quotes must not be blank.")
+        if self.status == "insufficient_evidence" and self.evidence_id is not None:
+            raise ValueError("Abstention requires a null evidence identifier.")
 
         return self
