@@ -52,10 +52,16 @@ class RagService:
         self._settings = settings
 
     async def answer(self, question: str) -> GroundedAnswer:
+        retrieval_limit = self._settings.rag_retrieval_limit
+
         retrieval_started = perf_counter()
-        batch = await asyncio.to_thread(self._retriever.search, question, 2)
+        batch = await asyncio.to_thread(
+            self._retriever.search,
+            question,
+            retrieval_limit,
+        )
         retrieval_seconds = perf_counter() - retrieval_started
-        results = batch.results[:2]
+        results = batch.results[:retrieval_limit]
         units = build_evidence_units(results)
 
         generation: GenerationResult | None = None
@@ -92,7 +98,7 @@ class RagService:
                     ),
                     retrieval=RetrievalDiagnostics(
                         duration_seconds=round(retrieval_seconds, 6),
-                        requested_limit=2,
+                        requested_limit=retrieval_limit,
                         results=results,
                         index_manifest=batch.index_manifest,
                         evidence_units=units,

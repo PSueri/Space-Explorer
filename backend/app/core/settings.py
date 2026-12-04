@@ -36,3 +36,4 @@ class Settings(BaseSettings):
     rag_diagnostics_enabled: bool = False
     rag_max_output_tokens: int = Field(default=64, ge=64, le=1024)
     rag_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    rag_retrieval_limit: int = Field(default=3, ge=1, le=5)
