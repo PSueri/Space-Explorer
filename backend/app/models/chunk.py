@@ -23,7 +23,7 @@ class ChunkedDocument(BaseModel):
     fetched_url: HttpUrl
     retrieved_at: datetime
     content_hash: str
-    parser_version: Literal["1", "2"]
+    parser_version: Literal["1", "2", "3"]
 
     chunker_version: Literal["1", "2"] = "2"
     chunk_size: int = Field(gt=0)

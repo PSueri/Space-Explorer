@@ -87,6 +87,7 @@ def test_ingestion_preserves_provenance_and_saved_content(tmp_path) -> None:
         stored["content_hash"]
         == hashlib.sha256(stored["text"].encode("utf-8")).hexdigest()
     )
+    assert stored["parser_version"] == "3"
 
 
 def test_source_registry_rejects_duplicate_identifiers(tmp_path) -> None:
@@ -128,3 +129,69 @@ def test_extraction_keeps_navigation_phrase_inside_article_text() -> None:
     text = extract_main_text(html)
 
     assert "Discover More Topics From NASA" in text
+
+
+@pytest.mark.parametrize("label_tag", ["th", "td"])
+def test_extraction_preserves_table_labels_and_values(
+    label_tag: str,
+) -> None:
+    html = f"""
+    <main>
+        <p>{ARTICLE_TEXT}</p>
+        <table>
+            <tr>
+                <th>Property</th>
+                <th>Value</th>
+            </tr>
+            <tr>
+                <{label_tag}>Launch date</{label_tag}>
+                <td><p>January 1, 2000</p></td>
+            </tr>
+            <tr>
+                <{label_tag}>Destinations</{label_tag}>
+                <td>
+                    <ul>
+                        <li>Example Planet</li>
+                        <li>Example Moon</li>
+                    </ul>
+                </td>
+            </tr>
+        </table>
+    </main>
+    """
+
+    text = extract_main_text(html)
+
+    assert "Launch date: January 1, 2000" in text
+    assert "Destinations: Example Planet Example Moon" in text
+    assert text.count("January 1, 2000") == 1
+    assert text.count("Example Planet") == 1
+    assert "Property: Value" not in text
+
+
+def test_extraction_skips_ambiguous_table_rows() -> None:
+    html = f"""
+    <main>
+        <p>{ARTICLE_TEXT}</p>
+        <table>
+            <tr>
+                <td>Example mass</td>
+                <td>100 kilograms</td>
+            </tr>
+            <tr>
+                <td colspan="2">Merged content</td>
+            </tr>
+            <tr>
+                <td rowspan="2">Ambiguous label</td>
+                <td>Ambiguous value</td>
+            </tr>
+        </table>
+    </main>
+    """
+
+    text = extract_main_text(html)
+
+    assert "Example mass: 100 kilograms" in text
+    assert "Merged content" not in text
+    assert "Ambiguous label" not in text
+    assert "Ambiguous value" not in text
