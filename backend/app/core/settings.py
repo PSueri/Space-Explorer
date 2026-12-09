@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     llm_base_url: AnyHttpUrl = AnyHttpUrl("http://localhost:11434")
     llm_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
     llm_context_size: int = Field(default=2048, ge=512, le=8192)
-    llm_max_output_tokens: int = Field(default=128, ge=1, le=1024)
+    llm_max_output_tokens: int = Field(default=128, ge=1, le=8192)
 
     embedding_model: str = Field(default="all-minilm:22m", min_length=1)
     embedding_base_url: AnyHttpUrl = AnyHttpUrl("http://localhost:11434")
@@ -35,7 +35,7 @@ class Settings(BaseSettings):
 
     rag_diagnostics_enabled: bool = False
     rag_evidence_granularity: Literal["paragraph", "sentence"] = "paragraph"
-    rag_max_output_tokens: int = Field(default=64, ge=64, le=1024)
+    rag_max_output_tokens: int = Field(default=64, ge=64, le=8192)
     rag_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
     rag_retrieval_limit: int = Field(default=3, ge=1, le=5)
 
