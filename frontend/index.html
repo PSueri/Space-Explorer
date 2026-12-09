@@ -7,6 +7,7 @@
     <link rel="icon" href="data:,">
     <link rel="stylesheet" href="/static/styles.css?v=2">
     <script src="/static/app.js" defer></script>
+    <script src="/static/configuration.js" type="module"></script>
     <script src="/static/sources.js" type="module"></script>
 </head>
 <body>
@@ -16,6 +17,9 @@
             <h1>A little closer to the cosmos.</h1>
             <p class="introduction">
                 Explore spacecraft, astronomy, and space missions.
+            </p>
+            <p id="model-configuration" class="muted" aria-live="polite">
+                Loading model configuration...
             </p>
         </header>
         <nav class="module-navigation" aria-label="Modules">
