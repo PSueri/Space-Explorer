@@ -12,6 +12,7 @@ from backend.app.main import create_app
         ("/static/styles.css", "text/css"),
         ("/static/app.js", "text/javascript"),
         ("/static/configuration.js", "text/javascript"),
+        ("/static/source-catalog.js", "text/javascript"),
         ("/static/sources.js", "text/javascript"),
     ],
 )

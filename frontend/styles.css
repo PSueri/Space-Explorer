@@ -318,3 +318,7 @@ button:disabled {
         margin-right: 0.75rem;
     }
 }
+
+.source-catalog {
+    margin: 1rem 0;
+}

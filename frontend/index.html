@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="/static/styles.css?v=2">
     <script src="/static/app.js" defer></script>
     <script src="/static/configuration.js" type="module"></script>
+    <script src="/static/source-catalog.js" type="module"></script>
     <script src="/static/sources.js" type="module"></script>
 </head>
 <body>
@@ -124,6 +125,19 @@
                     Ask a question about the available mission documents.
                     Results are original source extracts. Each question is independent.
                 </p>
+
+                <details
+                    id="source-catalog"
+                    class="source-card source-catalog"
+                >
+                    <summary>Mission documents</summary>
+                    <p class="muted">
+                        Browse the source documents configured for this application.
+                    </p>
+                    <ul id="source-catalog-list" aria-live="polite">
+                        <li>Loading mission documents...</li>
+                    </ul>
+                </details>
 
                 <form id="sources-form">
                     <label for="sources-question-input">Your question</label>
