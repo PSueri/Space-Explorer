@@ -8,15 +8,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
 
-import httpx2
-
 from backend.app.core.exceptions import (
     LLMResponseError,
     LLMTimeoutError,
     LLMUnavailableError,
 )
 from backend.app.core.settings import PROJECT_ROOT, Settings
-from backend.app.integrations.ollama import OllamaClient
+from backend.app.integrations.provider import open_llm_client
 from backend.app.models.rag import RagDiagnostics
 from backend.app.models.retrieval import RetrievalBatch
 from backend.app.schemas.rag import AskSourcesResponse
@@ -96,13 +94,7 @@ async def evaluate(arguments) -> int:
     started_at = datetime.now(UTC)
     results = []
 
-    async with httpx2.AsyncClient(
-        base_url=str(settings.llm_base_url),
-        timeout=settings.llm_timeout_seconds,
-        trust_env=False,
-    ) as http_client:
-        llm = OllamaClient(http_client, settings)
-
+    async with open_llm_client(settings) as llm:
         for case, batch, requested_limit in cases:
             retriever = RecordedRetriever(
                 case.question,

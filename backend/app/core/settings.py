@@ -1,7 +1,7 @@
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import AnyHttpUrl, Field
+from pydantic import AnyHttpUrl, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     name: str = Field(default="Space Explorer", min_length=1)
     debug: bool = False
 
-    llm_provider: Literal["ollama"] = "ollama"
+    llm_provider: Literal["ollama", "openai"] = "ollama"
     llm_model: str = Field(default="qwen3:0.6b", min_length=1)
     llm_base_url: AnyHttpUrl = AnyHttpUrl("http://localhost:11434")
     llm_timeout_seconds: float = Field(default=60.0, gt=0, le=300)
@@ -38,3 +38,19 @@ class Settings(BaseSettings):
     rag_max_output_tokens: int = Field(default=64, ge=64, le=1024)
     rag_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
     rag_retrieval_limit: int = Field(default=3, ge=1, le=5)
+
+    openai_api_key: SecretStr | None = None
+    openai_reasoning_effort: Literal["low", "medium", "high"] = "low"
+
+    @model_validator(mode="after")
+    def validate_provider_configuration(self) -> Self:
+        if self.llm_provider == "openai":
+            if (
+                self.openai_api_key is None
+                or not self.openai_api_key.get_secret_value().strip()
+            ):
+                raise ValueError(
+                    "APP_OPENAI_API_KEY is required for the OpenAI provider."
+                )
+
+        return self

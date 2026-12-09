@@ -53,6 +53,12 @@ class RagService:
 
     async def answer(self, question: str) -> GroundedAnswer:
         retrieval_limit = self._settings.rag_retrieval_limit
+        temperature_source: Literal["provider_default", "explicit"]
+
+        if self._settings.llm_provider == "ollama":
+            temperature_source = "explicit"
+        else:
+            temperature_source = "provider_default"
 
         retrieval_started = perf_counter()
         batch = await asyncio.to_thread(
@@ -92,13 +98,29 @@ class RagService:
                     configuration=GenerationConfiguration(
                         provider=self._settings.llm_provider,
                         requested_model=self._settings.llm_model,
-                        context_size=self._settings.llm_context_size,
+                        context_size=(
+                            self._settings.llm_context_size
+                            if self._settings.llm_provider == "ollama"
+                            else None
+                        ),
+                        think=(
+                            False if self._settings.llm_provider == "ollama" else None
+                        ),
+                        reasoning_effort=(
+                            self._settings.openai_reasoning_effort
+                            if self._settings.llm_provider == "openai"
+                            else None
+                        ),
                         max_output_tokens=self._settings.rag_max_output_tokens,
-                        temperature=self._settings.rag_temperature,
-                        temperature_source="explicit",
+                        temperature=(
+                            self._settings.rag_temperature
+                            if self._settings.llm_provider == "ollama"
+                            else None
+                        ),
+                        temperature_source=temperature_source,
                         response_format="json_schema",
                         prompt_version="rag-extractive-v1",
-                        evidence_granularity=(self._settings.rag_evidence_granularity),
+                        evidence_granularity=self._settings.rag_evidence_granularity,
                     ),
                     retrieval=RetrievalDiagnostics(
                         duration_seconds=round(retrieval_seconds, 6),
