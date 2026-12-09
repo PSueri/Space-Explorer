@@ -43,6 +43,48 @@ class _Response(BaseModel):
     incomplete_details: _Incomplete | None = None
 
 
+KNOWN_ERROR_CODES = frozenset(
+    {
+        "invalid_api_key",
+        "model_not_found",
+        "insufficient_quota",
+        "credit_balance_exhausted",
+        "rate_limit_exceeded",
+        "slow_down",
+        "organization_spend_limit_exceeded",
+        "project_spend_limit_exceeded",
+        "api_key_spend_limit_exceeded",
+        "organization_usage_limit_exceeded",
+        "server_is_overloaded",
+        "invalid_json_schema",
+        "context_length_exceeded",
+        "unsupported_parameter",
+    }
+)
+
+
+def describe_http_error(response: httpx2.Response) -> str:
+    code = None
+
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+
+    if isinstance(body, dict):
+        error = body.get("error")
+
+        if isinstance(error, dict):
+            candidate = error.get("code")
+
+            if isinstance(candidate, str) and candidate in KNOWN_ERROR_CODES:
+                code = candidate
+
+    suffix = f", code={code}" if code is not None else ""
+
+    return f"OpenAI request failed (HTTP {response.status_code}{suffix})."
+
+
 class OpenAIClient:
     def __init__(
         self,
@@ -134,8 +176,10 @@ class OpenAIClient:
                 payload = _Response.model_validate(response.json())
         except (TimeoutError, httpx2.TimeoutException) as exc:
             raise LLMTimeoutError("Model request timed out.") from exc
+        except httpx2.HTTPStatusError as exc:
+            raise LLMUnavailableError(describe_http_error(exc.response)) from exc
         except httpx2.HTTPError as exc:
-            raise LLMUnavailableError("Model provider is unavailable.") from exc
+            raise LLMUnavailableError("The OpenAI API could not be reached.") from exc
         except ValueError as exc:
             raise LLMResponseError("Model provider returned invalid data.") from exc
 

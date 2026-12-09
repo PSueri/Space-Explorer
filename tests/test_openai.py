@@ -154,3 +154,69 @@ def test_openai_requires_a_key() -> None:
             llm_provider="openai",
             openai_api_key=None,
         )
+
+
+@pytest.mark.parametrize(
+    ("status_code", "code"),
+    [
+        (401, "invalid_api_key"),
+        (404, "model_not_found"),
+        (429, "credit_balance_exhausted"),
+        (429, "rate_limit_exceeded"),
+    ],
+)
+def test_openai_errors_preserve_status_and_known_code(
+    status_code,
+    code,
+) -> None:
+    def handler(request):
+        return httpx2.Response(
+            status_code,
+            json={
+                "error": {
+                    "code": code,
+                    "message": "private-response-detail",
+                }
+            },
+        )
+
+    with pytest.raises(LLMUnavailableError) as captured:
+        asyncio.run(generate_with_transport(httpx2.MockTransport(handler)))
+
+    message = str(captured.value)
+
+    assert f"HTTP {status_code}" in message
+    assert f"code={code}" in message
+    assert "private-response-detail" not in message
+    assert "dummy-key" not in message
+
+
+def test_openai_errors_omit_unknown_codes() -> None:
+    def handler(request):
+        return httpx2.Response(
+            401,
+            json={
+                "error": {
+                    "code": "unexpected-private-detail",
+                    "message": "private-response-detail",
+                }
+            },
+        )
+
+    with pytest.raises(LLMUnavailableError) as captured:
+        asyncio.run(generate_with_transport(httpx2.MockTransport(handler)))
+
+    assert str(captured.value) == "OpenAI request failed (HTTP 401)."
+
+
+def test_openai_handles_non_json_error_responses() -> None:
+    def handler(request):
+        return httpx2.Response(
+            502,
+            text="<html>Upstream error</html>",
+        )
+
+    with pytest.raises(LLMUnavailableError) as captured:
+        asyncio.run(generate_with_transport(httpx2.MockTransport(handler)))
+
+    assert str(captured.value) == "OpenAI request failed (HTTP 502)."
