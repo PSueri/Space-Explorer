@@ -21,6 +21,7 @@ from backend.app.models.retrieval import (
     SearchResult,
 )
 from backend.app.models.source import SourceDefinition
+from backend.app.schemas.rag import AskSourcesResponse
 from backend.app.services.evidence import build_evidence_units
 from backend.app.services.rag import RagService
 
@@ -392,3 +393,28 @@ def test_service_uses_sentence_granularity(rag_context) -> None:
     assert body["answer"] == "Its instruments were active. [1]"
     assert body["citations"][0]["quote"] == "Its instruments were active."
     assert body["diagnostics"]["configuration"]["evidence_granularity"] == ("sentence")
+
+
+def test_cloud_response_can_be_parsed_after_null_fields_are_omitted(
+    rag_context,
+) -> None:
+    client, _, _, settings = rag_context
+    settings.llm_provider = "openai"
+    settings.llm_model = "test-cloud-model"
+
+    response = ask(client)
+
+    assert response.status_code == 200
+    body = response.json()
+    configuration = body["diagnostics"]["configuration"]
+
+    assert "context_size" not in configuration
+    assert "think" not in configuration
+
+    parsed = AskSourcesResponse.model_validate(body)
+
+    assert parsed.diagnostics is not None
+    assert parsed.diagnostics.configuration.provider == "openai"
+    assert parsed.diagnostics.configuration.context_size is None
+    assert parsed.diagnostics.configuration.think is None
+    assert parsed.diagnostics.configuration.temperature is None

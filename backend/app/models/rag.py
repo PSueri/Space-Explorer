@@ -30,9 +30,9 @@ class RetrievalDiagnostics(BaseModel):
 class GenerationConfiguration(BaseModel):
     provider: str
     requested_model: str
-    context_size: int | None
+    context_size: int | None = None
     max_output_tokens: int
-    think: bool | None = False
+    think: bool | None = None
     temperature: float | None = None
     temperature_source: Literal["provider_default", "explicit"] = "provider_default"
     response_format: Literal["text", "json_schema"] = "text"
