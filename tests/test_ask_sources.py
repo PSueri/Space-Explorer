@@ -21,6 +21,7 @@ from backend.app.models.retrieval import (
     SearchResult,
 )
 from backend.app.models.source import SourceDefinition
+from backend.app.services.evidence import build_evidence_units
 from backend.app.services.rag import RagService
 
 SOURCE_TEXT = "Example mission.\n\nThe fictional probe landed on Example Moon."
@@ -352,3 +353,42 @@ def test_missing_index_is_reported_without_contacting_ollama(tmp_path) -> None:
 
     with pytest.raises(RetrievalUnavailableError):
         retriever.search("Example question")
+
+
+def test_sentence_units_preserve_dates_and_offsets() -> None:
+    text = (
+        "The mission ended on Sept. 15, 2017. "
+        "Its speed was 3.5 kilometers per second. "
+        "The instruments stopped."
+    )
+
+    units = build_evidence_units(
+        [make_result(text=text)],
+        granularity="sentence",
+    )
+
+    assert [unit.text for unit in units] == [
+        "The mission ended on Sept. 15, 2017.",
+        "Its speed was 3.5 kilometers per second.",
+        "The instruments stopped.",
+    ]
+
+    for unit in units:
+        assert text[unit.start : unit.end] == unit.text
+
+
+def test_service_uses_sentence_granularity(rag_context) -> None:
+    client, retriever, llm, settings = rag_context
+    settings.rag_evidence_granularity = "sentence"
+    retriever.results = [
+        make_result(text="The probe arrived. Its instruments were active.")
+    ]
+    llm.response = model_selection(evidence_id="P1-E2")
+
+    response = ask(client)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["answer"] == "Its instruments were active. [1]"
+    assert body["citations"][0]["quote"] == "Its instruments were active."
+    assert body["diagnostics"]["configuration"]["evidence_granularity"] == ("sentence")

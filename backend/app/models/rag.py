@@ -37,6 +37,7 @@ class GenerationConfiguration(BaseModel):
     temperature_source: Literal["provider_default", "explicit"] = "provider_default"
     response_format: Literal["text", "json_schema"] = "text"
     prompt_version: str | None = None
+    evidence_granularity: Literal["paragraph", "sentence"] = "paragraph"
 
 
 class GenerationDiagnostics(BaseModel):

@@ -62,7 +62,10 @@ class RagService:
         )
         retrieval_seconds = perf_counter() - retrieval_started
         results = batch.results[:retrieval_limit]
-        units = build_evidence_units(results)
+        units = build_evidence_units(
+            results,
+            granularity=self._settings.rag_evidence_granularity,
+        )
 
         generation: GenerationResult | None = None
         generation_seconds: float | None = None
@@ -95,6 +98,7 @@ class RagService:
                         temperature_source="explicit",
                         response_format="json_schema",
                         prompt_version="rag-extractive-v1",
+                        evidence_granularity=(self._settings.rag_evidence_granularity),
                     ),
                     retrieval=RetrievalDiagnostics(
                         duration_seconds=round(retrieval_seconds, 6),
