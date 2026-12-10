@@ -10,13 +10,16 @@ permissions:
 
 jobs:
   backend-checks:
-    name: Lint, formatting and tests
-    runs-on: windows-latest
+    name: Checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
 
-    defaults:
-      run:
-        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - ubuntu-latest
 
     steps:
       - name: Check out repository

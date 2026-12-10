@@ -87,7 +87,11 @@ Generated documents, chunks, indexes, reports, and the personal `.env` file are 
 - Internet access for downloading models and source pages
 - An API key and available API billing or credits for optional OpenAI generation
 
-The development environment and CI use Windows with Python 3.13.6. Linux and macOS commands are included below, but are not covered by the current CI workflow.
+Application setup has been verified from a clean clone on Windows with Python 3.13.6.
+
+The CI workflow runs dependency checks, lint, formatting checks, and automated tests on Windows and Ubuntu with Python 3.13.6. Tests use simulated model providers; they do not validate a complete Ollama installation on either runner.
+
+macOS commands are provided, but macOS is not covered by the current CI workflow.
 
 ## Installation
 
