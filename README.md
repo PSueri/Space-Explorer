@@ -92,11 +92,13 @@ The development environment and CI use Windows with Python 3.13.6. Linux and mac
 ## Installation
 
 Run commands from the repository root.
+Verify that `python --version` reports Python 3.13 before creating the environment.
 
 ### Windows PowerShell
 
 ```powershell
-py -3.13 -m venv .venv
+python --version
+python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.lock.txt
 Copy-Item .env.example .env
 ```
