@@ -89,7 +89,7 @@ Generated documents, chunks, indexes, reports, and the personal `.env` file are 
 
 Application setup has been verified from a clean clone on Windows with Python 3.13.6.
 
-The CI workflow runs dependency checks, lint, formatting checks, and automated tests on Windows and Ubuntu with Python 3.13.6. Tests use simulated model providers; they do not validate a complete Ollama installation on either runner.
+The CI workflow runs dependency checks, lint, formatting checks, and automated tests on Windows and Ubuntu 24.04 with Python 3.13.6. Tests use simulated model providers; they do not validate a complete Ollama installation on either runner.
 
 macOS commands are provided, but macOS is not covered by the current CI workflow.
 
