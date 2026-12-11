@@ -80,6 +80,29 @@ The backend serves the frontend directly. A separate frontend build process is n
 
 Generated documents, chunks, indexes, reports, and the personal `.env` file are excluded from Git.
 
+## Application preview
+
+### Space chat
+
+Ask general questions about space and continue the conversation with recent
+message history.
+
+![Space chat conversation](docs/images/space-chat.png)
+
+### Source-based answers
+
+Ask questions about the indexed mission documents and inspect the selected
+extract and its source.
+
+![Source-based answer with its citation](docs/images/ask-the-sources.png)
+
+### Missing information
+
+When the available documents do not provide the requested information, the
+system can abstain instead of returning an unsupported answer.
+
+![Abstention when the requested information is unavailable](docs/images/insufficient-evidence.png)
+
 ## Requirements
 
 - Python 3.13
