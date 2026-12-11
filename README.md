@@ -278,17 +278,115 @@ APP_RAG_MAX_OUTPUT_TOKENS=64
 
 Keep API keys in the personal `.env` file, outside source control.
 
-## Container image
+## Run with Docker Compose
 
-The Dockerfile packages the backend, frontend, scripts, evaluation datasets, and source registry.
+Docker Compose runs the backend and Ollama as separate services.
 
-Runtime dependencies are installed from `requirements.txt` using the pinned versions in `requirements-dev.lock.txt` as constraints.
+The backend image contains application code and the source registry. Personal environment files, model weights, downloaded documents, indexes, and reports are not included in the image.
 
-The image runs one Uvicorn worker as a non-root user. It does not contain personal environment files, model weights, downloaded documents, vector indexes, or evaluation reports.
+Two named volumes store persistent data:
 
-GitHub Actions builds the image and checks application startup, packaged frontend resources, configuration, and the source catalog. Retrieval readiness is expected to return HTTP 503 until an index is prepared.
+| Volume | Contents |
+| --- | --- |
+| `ollama-models` | Models downloaded by the Ollama container |
+| `application-data` | Corpus, chunks, vector index, and generated reports |
 
-This smoke test validates packaging and startup. It does not validate container-to-Ollama connectivity, indexing, or generation inside the container.
+The host's `data/sources.json` is mounted read-only as the source registry.
+
+Container data is separate from the native application's `data/` directory and the host's Ollama model storage.
+
+### Requirements
+
+- Docker Engine with Docker Compose
+- Available memory and disk space for the configured models
+- Internet access for the initial image, model, and source downloads
+
+A Python installation on the host is not required for this execution mode.
+
+The container integration has been verified using CPU inference on an Ubuntu 24.04 GitHub Actions runner. Docker Desktop execution on Windows has not been verified.
+
+### First setup
+
+Run commands from the repository root.
+
+Create `.env` from `.env.example` if it does not already exist. Preserve an existing personal configuration.
+
+The verified local generation profile uses:
+
+```dotenv
+APP_LLM_PROVIDER=ollama
+APP_LLM_MODEL=qwen3:1.7b
+APP_LLM_MAX_OUTPUT_TOKENS=128
+APP_RAG_MAX_OUTPUT_TOKENS=64
+```
+
+Compose overrides the Ollama base URLs with the internal service address, `http://ollama:11434`.
+
+Stop any native backend using port 8000, then run:
+
+```text
+docker compose build backend
+docker compose up --detach --wait --wait-timeout 120 ollama
+docker compose exec -T ollama ollama pull qwen3:1.7b
+docker compose exec -T ollama ollama pull nomic-embed-text:v1.5
+docker compose run --rm --no-deps backend python -m scripts.prepare_sources --refresh
+docker compose up --detach --wait --wait-timeout 120 backend
+```
+
+Open http://127.0.0.1:8000/.
+
+The backend port is published on the host's loopback interface. Ollama is accessed through the internal Compose network.
+
+### Subsequent sessions
+
+Start the existing services:
+
+```text
+docker compose up --detach --wait --wait-timeout 120
+```
+
+Models and the prepared index remain in their named volumes. They do not need to be downloaded or rebuilt for each session.
+
+View logs:
+
+```text
+docker compose logs --follow
+```
+
+Stop and remove the containers while preserving their named volumes:
+
+```text
+docker compose down
+```
+
+Adding `--volumes` removes the stored models and application data.
+
+### Refresh source documents
+
+Stop the backend before rebuilding the index:
+
+```text
+docker compose stop backend
+docker compose up --detach --wait --wait-timeout 120 ollama
+docker compose run --rm --no-deps backend python -m scripts.prepare_sources --refresh
+docker compose up --detach --wait --wait-timeout 120 backend
+```
+
+Omit `--refresh` to rebuild from the saved corpus.
+
+### Container verification
+
+The automatic CI workflow builds the backend image and checks startup, frontend resources, configuration, and the source catalog without running models.
+
+The separate `Container integration` workflow is started manually from GitHub Actions. It:
+
+1. Starts Ollama and downloads the configured local models.
+2. Downloads source pages and prepares the vector index.
+3. Checks retrieval readiness.
+4. Exercises chat generation and structured source selection.
+5. Recreates the backend and checks that the index remains accessible with the same point count.
+
+The integration workflow uses local Ollama models and does not call OpenAI. It depends on external image, model, and source availability.
 
 ## API endpoints
 
