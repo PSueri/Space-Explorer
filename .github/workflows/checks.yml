@@ -48,3 +48,81 @@ jobs:
 
       - name: Run tests
         run: python -m pytest
+
+  container-checks:
+    name: Container smoke test
+    needs: backend-checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker build --tag space-explorer:ci .
+
+      - name: Start container
+        id: container
+        run: >-
+          docker run
+          --detach
+          --name space-explorer-ci
+          --publish 127.0.0.1:8000:8000
+          space-explorer:ci
+
+      - name: Wait for application
+        run: >-
+          curl
+          --fail
+          --silent
+          --show-error
+          --retry 10
+          --retry-connrefused
+          --retry-delay 1
+          http://127.0.0.1:8000/health
+
+      - name: Check packaged application
+        run: |
+          python3 - <<'PY'
+          import json
+          from urllib.error import HTTPError
+          from urllib.request import urlopen
+
+          base_url = "http://127.0.0.1:8000"
+
+          for path in [
+              "/",
+              "/static/app.js",
+              "/static/sources.js",
+              "/static/configuration.js",
+              "/static/source-catalog.js",
+              "/configuration",
+              "/sources",
+          ]:
+              with urlopen(base_url + path, timeout=5) as response:
+                  assert response.status == 200, path
+              print(f"PASS: {path}")
+
+          try:
+              with urlopen(
+                  base_url + "/readiness/retrieval",
+                  timeout=5,
+              ):
+                  raise AssertionError("An index should not be packaged.")
+          except HTTPError as error:
+              assert error.code == 503
+              payload = json.load(error)
+              assert payload["reason"] == "index_unavailable"
+              print("PASS: missing index is reported correctly")
+          PY
+
+      - name: Show container logs on failure
+        if: ${{ failure() && steps.container.outcome == 'success' }}
+        run: docker logs space-explorer-ci
+
+      - name: Remove container
+        if: ${{ always() && steps.container.outcome == 'success' }}
+        run: docker rm --force space-explorer-ci

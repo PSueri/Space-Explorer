@@ -278,6 +278,18 @@ APP_RAG_MAX_OUTPUT_TOKENS=64
 
 Keep API keys in the personal `.env` file, outside source control.
 
+## Container image
+
+The Dockerfile packages the backend, frontend, scripts, evaluation datasets, and source registry.
+
+Runtime dependencies are installed from `requirements.txt` using the pinned versions in `requirements-dev.lock.txt` as constraints.
+
+The image runs one Uvicorn worker as a non-root user. It does not contain personal environment files, model weights, downloaded documents, vector indexes, or evaluation reports.
+
+GitHub Actions builds the image and checks application startup, packaged frontend resources, configuration, and the source catalog. Retrieval readiness is expected to return HTTP 503 until an index is prepared.
+
+This smoke test validates packaging and startup. It does not validate container-to-Ollama connectivity, indexing, or generation inside the container.
+
 ## API endpoints
 
 | Method | Path | Purpose |
