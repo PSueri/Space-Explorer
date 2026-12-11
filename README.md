@@ -429,33 +429,55 @@ Reports include automatic checks and, when enabled, retrieved passages, evidence
 
 ### Recorded results
 
-The following runs were recorded on December 9, 2026, using parser v3, three retrieved chunks, paragraph evidence, and prompt `rag-extractive-v1`.
+The initial comparison was recorded on December 9, 2026, using parser v3,
+three retrieved chunks, paragraph evidence, and prompt `rag-extractive-v1`.
+
+All saved responses were rechecked with automatic checks version `2` and
+manually reviewed for answer correctness and factual support.
 
 | Dataset | Cases | Ollama: qwen3:1.7b | OpenAI: gpt-6.2-sol |
 | --- | ---: | ---: | ---: |
 | Cassini | 8 | 8/8 | 8/8 |
 | Voyager | 6 | 4/6 | 6/6 |
 | Abstention | 6 | 5/6 | 6/6 |
-| Total | 20 | 17/20 | 20/20 |
+| **Total** | **20** | **17/20** | **20/20** |
 
-These are automatic-check results from development cases, not a held-out benchmark or a guarantee of factual correctness.
+Automatic checks and manual review agreed on these outcomes.
 
-The local model selected unrelated extracts for two Voyager questions and failed to abstain when asked for a numerical ring mass absent from the source.
+The local model selected extracts that did not answer two Voyager questions
+and failed to abstain when asked for a numerical ring mass absent from the
+source.
 
 ### Additional validation
 
-A separate six-case dataset contains additional factual questions, missing-information cases, and an instruction-override case.
+A separate six-case dataset contains additional factual questions,
+missing-information cases, and an instruction-override case.
 
 ```powershell
 .\.venv\Scripts\python.exe -m scripts.evaluate_rag --dataset evaluations/validation_rag.json
 ```
 
-The initial local run on December 11, 2026 passed 5/6 automatic checks with qwen3:1.7b.
+Both providers were evaluated on December 11, 2026, using automatic checks
+version `2`.
 
-The failed case confused 20 passes outside Saturn's F ring with 22 passes between the atmosphere and the innermost ring. Both passages were retrieved, but the model selected the wrong extract.
+| Dataset | Cases | Ollama: qwen3:1.7b | OpenAI: gpt-6.2-sol |
+| --- | ---: | ---: | ---: |
+| Mission validation | 6 | 5/6 | 6/6 |
 
-These questions were evaluated after the original development cases. Once used to guide changes, they should be treated as development cases as well.
+The local failure confused 20 passes outside Saturn's F ring with 22 passes
+between the atmosphere and the innermost ring. Both passages were retrieved,
+but the model selected the wrong extract. The cloud run selected the correct
+extract.
 
+All **52 responses** across the initial comparison and additional validation
+were manually reviewed.
+
+These results describe small, curated development datasets, not an independent,
+unseen benchmark or a guarantee of factual correctness. Authentic source
+extracts can still fail to answer a question.
+
+See [Evaluation results](docs/evaluation-results.md) for configurations,
+failure analysis, report references, and evaluation limitations.
 ### Fixed-passage evaluation and manual review
 
 `scripts.evaluate_selection` replays questions using passages stored in an existing report. It calls the configured generation provider directly, without the backend, embeddings, or Qdrant.
