@@ -332,6 +332,20 @@ These are automatic-check results from development cases, not a held-out benchma
 
 The local model selected unrelated extracts for two Voyager questions and failed to abstain when asked for a numerical ring mass absent from the source.
 
+### Additional validation
+
+A separate six-case dataset contains additional factual questions, missing-information cases, and an instruction-override case.
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.evaluate_rag --dataset evaluations/validation_rag.json
+```
+
+The initial local run on December 11, 2026 passed 5/6 automatic checks with qwen3:1.7b.
+
+The failed case confused 20 passes outside Saturn's F ring with 22 passes between the atmosphere and the innermost ring. Both passages were retrieved, but the model selected the wrong extract.
+
+These questions were evaluated after the original development cases. Once used to guide changes, they should be treated as development cases as well.
+
 ### Fixed-passage evaluation and manual review
 
 `scripts.evaluate_selection` replays questions using passages stored in an existing report. It calls the configured generation provider directly, without the backend, embeddings, or Qdrant.
