@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl
 
@@ -40,3 +41,16 @@ class IndexManifest(BaseModel):
 class RetrievalBatch(BaseModel):
     results: list[SearchResult]
     index_manifest: IndexManifest | None = None
+
+
+RetrievalReadinessReason = Literal[
+    "index_unavailable",
+    "embedding_provider_unavailable",
+    "embedding_configuration_mismatch",
+]
+
+
+class RetrievalReadiness(BaseModel):
+    status: Literal["ready", "not_ready"]
+    reason: RetrievalReadinessReason | None = None
+    indexed_chunks: int | None = Field(default=None, ge=0)

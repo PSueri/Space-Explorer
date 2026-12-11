@@ -284,12 +284,16 @@ Keep API keys in the personal `.env` file, outside source control.
 | --- | --- | --- |
 | GET | `/` | Web application |
 | GET | `/health` | Basic application health |
+| GET | `/readiness/retrieval` | Check local retrieval prerequisites without inference |
 | GET | `/configuration` | Configured generation provider and model |
 | GET | `/sources` | Configured source registry |
 | POST | `/chat` | Conversation using model knowledge |
 | POST | `/ask-sources` | Extractive question answering over the index |
 
 `/health` does not verify model-provider or index readiness.
+
+`/readiness/retrieval` checks the active vector collection, embedding model metadata, and index configuration compatibility. It returns HTTP 200 when these checks pass and HTTP 503 otherwise. 
+It does not generate embeddings or answers, validate every stored payload, or check the generation provider and OpenAI billing.
 
 `/sources` describes the configured documents; it does not verify that the current index contains them.
 
