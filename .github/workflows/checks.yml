@@ -79,9 +79,13 @@ jobs:
           --fail
           --silent
           --show-error
-          --retry 10
-          --retry-connrefused
+          --output /dev/null
+          --retry 30
+          --retry-all-errors
           --retry-delay 1
+          --retry-max-time 60
+          --connect-timeout 2
+          --max-time 5
           http://127.0.0.1:8000/health
 
       - name: Check packaged application
