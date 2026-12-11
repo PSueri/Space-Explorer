@@ -12,6 +12,7 @@ import httpx2
 from backend.app.core.settings import PROJECT_ROOT
 from backend.app.schemas.rag import AskSourcesResponse
 from evaluations.checks import (
+    CHECKS_VERSION,
     EvaluationCase,
     EvaluationDataset,
     evaluate_response,
@@ -183,6 +184,7 @@ def main() -> int:
 
         report = {
             "report_version": "2",
+            "checks_version": CHECKS_VERSION,
             "dataset": dataset.model_dump(mode="json"),
             "api_base_url": arguments.base_url,
             "evaluation_client_environment": client_environment(),

@@ -19,7 +19,7 @@ from backend.app.models.rag import RagDiagnostics
 from backend.app.models.retrieval import RetrievalBatch
 from backend.app.schemas.rag import AskSourcesResponse
 from backend.app.services.rag import RagService
-from evaluations.checks import EvaluationDataset, evaluate_response
+from evaluations.checks import CHECKS_VERSION, EvaluationDataset, evaluate_response
 
 
 class RecordedRetriever:
@@ -166,6 +166,7 @@ async def evaluate(arguments) -> int:
 
     report = {
         "report_version": "1",
+        "checks_version": CHECKS_VERSION,
         "evaluation_type": "fixed_passage_selection",
         "source_report": str(arguments.report.resolve()),
         "source_report_sha256": hashlib.sha256(source_bytes).hexdigest(),

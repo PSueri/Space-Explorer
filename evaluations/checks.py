@@ -12,6 +12,8 @@ from pydantic import (
 
 from backend.app.schemas.rag import AskSourcesResponse
 
+CHECKS_VERSION = "2"
+
 
 class EvaluationCase(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -124,5 +126,40 @@ def evaluate_response(
             ),
         }
     )
+
+    if response.answer_mode == "extractive" and response.status == "answered":
+        quotes_present = bool(response.citations) and all(
+            citation.quote is not None and bool(citation.quote.strip())
+            for citation in response.citations
+        )
+
+        selected_text = "\n\n".join(
+            citation.quote or "" for citation in response.citations
+        )
+
+        checks.update(
+            {
+                "selected_quotes_present": quotes_present,
+                "selected_quotes_in_passages": quotes_present
+                and all(
+                    citation.quote in citation.excerpt
+                    for citation in response.citations
+                    if citation.quote is not None
+                ),
+                "selected_evidence_patterns": (
+                    quotes_present
+                    and matches_all(case.evidence_patterns, selected_text)
+                ),
+                "extractive_answer_matches_quote": (
+                    quotes_present
+                    and len(response.citations) == 1
+                    and response.answer
+                    == (
+                        f"{response.citations[0].quote} "
+                        f"[{response.citations[0].number}]"
+                    )
+                ),
+            }
+        )
 
     return checks

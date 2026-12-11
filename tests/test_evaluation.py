@@ -98,3 +98,36 @@ def test_invalid_regex_is_rejected() -> None:
 
     with pytest.raises(ValidationError):
         EvaluationCase.model_validate(data)
+
+
+def test_evidence_must_be_present_in_the_selected_quote() -> None:
+    quote = "The mission photographed Example Moon."
+    excerpt = f"The fictional probe landed on Example Moon.\n\n{quote}"
+
+    data = make_response(excerpt=excerpt).model_dump(mode="json")
+    data["answer_mode"] = "extractive"
+    data["answer"] = f"{quote} [1]"
+    data["citations"][0]["quote"] = quote
+
+    response = AskSourcesResponse.model_validate(data)
+    checks = evaluate_response(make_case(), response)
+
+    assert checks["answer_patterns"] is True
+    assert checks["evidence_patterns"] is True
+    assert checks["selected_quotes_in_passages"] is True
+    assert checks["extractive_answer_matches_quote"] is True
+    assert checks["selected_evidence_patterns"] is False
+    assert not all(checks.values())
+
+
+def test_supported_selected_quote_passes() -> None:
+    quote = "The fictional probe landed on Example Moon."
+
+    data = make_response().model_dump(mode="json")
+    data["answer_mode"] = "extractive"
+    data["answer"] = f"{quote} [1]"
+    data["citations"][0]["quote"] = quote
+
+    response = AskSourcesResponse.model_validate(data)
+
+    assert all(evaluate_response(make_case(), response).values())
