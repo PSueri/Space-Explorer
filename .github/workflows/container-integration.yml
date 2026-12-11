@@ -1,0 +1,73 @@
+name: Container integration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: Ollama and backend integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Prepare local configuration
+        run: |
+          cp .env.example .env
+          sed -i 's/^APP_RAG_DIAGNOSTICS_ENABLED=.*/APP_RAG_DIAGNOSTICS_ENABLED=true/' .env
+          docker compose config --quiet
+
+      - name: Build backend
+        run: docker compose build backend
+
+      - name: Start Ollama
+        run: docker compose up --detach --wait --wait-timeout 120 ollama
+
+      - name: Download local models
+        run: |
+          docker compose exec -T ollama ollama pull qwen3:1.7b
+          docker compose exec -T ollama ollama pull nomic-embed-text:v1.5
+
+      - name: Prepare source index
+        run: >-
+          docker compose run
+          --rm
+          --no-deps
+          backend
+          python -m scripts.prepare_sources --refresh
+
+      - name: Start backend
+        run: docker compose up --detach --wait --wait-timeout 120 backend
+
+      - name: Check application integration
+        run: python3 -m scripts.check_container_integration
+
+      - name: Recreate backend
+        run: >-
+          docker compose up
+          --detach
+          --no-deps
+          --force-recreate
+          --wait
+          --wait-timeout 120
+          backend
+
+      - name: Check index persistence
+        run: >-
+          python3 -m scripts.check_container_integration
+          --verify-persistence
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Clean up runner containers and volumes
+        if: always()
+        run: docker compose down --volumes
