@@ -501,6 +501,7 @@ extracts can still fail to answer a question.
 
 See [Evaluation results](docs/evaluation-results.md) for configurations,
 failure analysis, report references, and evaluation limitations.
+
 ### Fixed-passage evaluation and manual review
 
 `scripts.evaluate_selection` replays questions using passages stored in an existing report. It calls the configured generation provider directly, without the backend, embeddings, or Qdrant.
